@@ -49,7 +49,7 @@ func TestFreeSpaceReportsPositiveBytesForRoot(t *testing.T) {
 	}
 }
 
-func TestReclaimableSummaryIsSortedAndCompleteForIsolatedHome(t *testing.T) {
+func TestReclaimableSummaryIsSortedAndPositive(t *testing.T) {
 	// Resolve symlinks (macOS /tmp -> /private/tmp): the plan deliberately
 	// refuses any target that has a symlink ancestor.
 	home := planTree(t)
@@ -78,10 +78,9 @@ func TestReclaimableSummaryIsSortedAndCompleteForIsolatedHome(t *testing.T) {
 		}
 	}
 
-	entries, complete := ReclaimableSummary(10 * time.Second)
-	if !complete {
-		t.Fatal("summary over a tiny home must be complete")
-	}
+	// Completeness is not asserted: the default selection also scans real
+	// system directories (e.g. /var/tmp), which vary by host and CI image.
+	entries, _ := ReclaimableSummary(10 * time.Second)
 	if !sort.SliceIsSorted(entries, func(i, j int) bool { return entries[i].Bytes > entries[j].Bytes }) {
 		t.Fatalf("entries not sorted largest first: %+v", entries)
 	}
