@@ -45,9 +45,18 @@ func cleanHistoryPath() (string, bool) {
 // loadCleanHistoryFrom reads every well-formed line, oldest first. A missing
 // file or a malformed line is dropped rather than failing the whole load.
 func loadCleanHistoryFrom(path string) []RunRecord {
+	records, _ := readCleanHistory(path)
+	return records
+}
+
+// readCleanHistory is loadCleanHistoryFrom plus the read error: a missing
+// file is not an error, but a scan failure (e.g. a line over the 1 MiB
+// limit) is returned alongside the records read before it, so a caller that
+// rewrites the file can refuse instead of silently dropping the rest.
+func readCleanHistory(path string) ([]RunRecord, error) {
 	f, err := os.Open(path)
 	if err != nil {
-		return nil
+		return nil, nil
 	}
 	defer f.Close()
 
@@ -60,13 +69,18 @@ func loadCleanHistoryFrom(path string) []RunRecord {
 			records = append(records, r)
 		}
 	}
-	return records
+	return records, sc.Err()
 }
 
 // appendCleanHistoryTo adds r to the history file at path, capping it to the
 // most recent cleanHistoryMaxRuns entries.
 func appendCleanHistoryTo(path string, r RunRecord) error {
-	records := append(loadCleanHistoryFrom(path), r)
+	existing, err := readCleanHistory(path)
+	if err != nil {
+		// Rewriting from a partial read would delete the unread history.
+		return fmt.Errorf("read clean history: %w", err)
+	}
+	records := append(existing, r)
 	if len(records) > cleanHistoryMaxRuns {
 		records = records[len(records)-cleanHistoryMaxRuns:]
 	}
